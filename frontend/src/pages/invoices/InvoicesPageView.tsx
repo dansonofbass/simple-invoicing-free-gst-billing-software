@@ -12,7 +12,7 @@ import StatusToasts from '../../components/StatusToasts';
 import ProductCombobox from '../../components/ProductCombobox';
 import LedgerCombobox from '../../components/LedgerCombobox';
 import TaxInclusiveToggle from '../../components/TaxInclusiveToggle';
-import formatCurrency, { plural } from '../../utils/formatting';
+import formatCurrency from '../../utils/formatting';
 import { computeInvoiceTotals, computeLineTotal, gstHeads, priceColumnLabel, priceIncludesGstExample, type InvoiceTotalLine } from '../../utils/invoiceTotals';
 import { tcsLabel } from '../../utils/tcs';
 import { toIsoDate } from '../../utils/dateRanges';
@@ -35,7 +35,7 @@ import { createQuotation, fetchConversionDraft, fetchQuotationById, updateQuotat
 import { quotationQueryKeys } from '../../features/quotations/queryKeys';
 import { convertDeliveryChallan, fetchChallanConversionDraft } from '../../features/deliveryChallans/api';
 import { deliveryChallanQueryKeys } from '../../features/deliveryChallans/queryKeys';
-import { hasComposerDocumentParam, isFirstRun, showBillTypeRow, voucherTypeOptions } from '../../utils/getStarted';
+import { hasComposerDocumentParam, isFirstRun, opensQuotationComposer, showBillTypeRow, voucherTypeOptions } from '../../utils/getStarted';
 import { challanQuantityNotes, challanReferenceText, readChallanAlreadyInvoiced } from '../../utils/challanConversion';
 import {
   composerDocumentName,
@@ -54,7 +54,7 @@ import { invoiceQueryKeys } from '../../features/invoices/queryKeys';
 import { missingQuantity, readStockShortage } from '../../features/invoices/stockShortage';
 import { useFirstInvoiceTourStore } from '../../store/useFirstInvoiceTourStore';
 import ComposerNextStep from '../../components/ComposerNextStep';
-import { BillTypeRow, FirstCustomerHint, FirstItemButton, VoucherTypeSelect } from '../../components/ComposerFirstRun';
+import { BillTypeRow, ComposerInvoiceCount, FirstCustomerHint, FirstItemButton, VoucherTypeSelect } from '../../components/ComposerFirstRun';
 import { useCompanyHasInvoice } from '../../features/firstInvoiceTour/useCompanyHasInvoice';
 import { FIRST_INVOICE_QUERY_KEY } from '../../features/firstInvoiceTour/tourSteps';
 import { useInvoiceComposerStore } from '../../store/useInvoiceComposerStore';
@@ -148,6 +148,7 @@ export default function InvoicesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   /* First run (#1134): read once at mount, because ?new= is removed from the URL once applied. */
   const [urlPicksDocument] = useState(() => hasComposerDocumentParam(searchParams));
+  const [openedAsQuote, setOpenedAsQuote] = useState(() => opensQuotationComposer(searchParams));
   const [billTypeChanged, setBillTypeChanged] = useState(false);
   const companyHasInvoice = useCompanyHasInvoice();
   const selectedLedgerId = useInvoiceComposerStore((state) => state.selectedLedgerId);
@@ -459,6 +460,7 @@ export default function InvoicesPage() {
   useEffect(() => {
     const documentType = searchParams.get('new');
     if (documentType !== 'quotation' && documentType !== 'proforma') return;
+    setOpenedAsQuote(true);
     changeVoucherType(documentType);
     setSearchParams((prev) => { prev.delete('new'); return prev; }, { replace: true });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1129,6 +1131,7 @@ export default function InvoicesPage() {
   }
 
   function startEditingQuotation(quotation: Quotation) {
+    setOpenedAsQuote(true);
     setError('');
     setSuccess('');
     setEditingInvoiceId(null);
@@ -1773,7 +1776,7 @@ export default function InvoicesPage() {
             {savedDocumentsLabel(isQuote)}
           </Link>
         </div>
-        <div className="status-chip composer-hide-phone">{plural(invoiceTotal, 'invoice')} listed</div>
+        <ComposerInvoiceCount voucherType={voucherType} total={invoiceTotal} />
       </section>
 
       <StatusToasts
@@ -1917,12 +1920,14 @@ export default function InvoicesPage() {
                 <BillTypeRow onChange={() => setBillTypeChanged(true)} />
               ) : (
                 <VoucherTypeSelect
+                  openedAsQuote={openedAsQuote}
                   afterChange={billTypeChanged}
                   value={voucherType}
                   disabled={composerLocked}
                   onChange={(value) => changeVoucherType(value as ComposerVoucherType)}
                 >
                   {voucherTypeOptions({
+                    openedAsQuote,
                     firstRunChange: billTypeChanged && isFirstRun(companyHasInvoice) && !urlPicksDocument && !composerLocked,
                     allowOffers: !editingInvoiceId && !conversion && !challanConversion,
                   }).map((option) => (
@@ -2728,6 +2733,7 @@ export default function InvoicesPage() {
                   onClick={() => {
                     resetInvoiceForm();
                     clearQuotationParams();
+                    setOpenedAsQuote(false);
                     setVoucherType('sales');
                   }}
                 >
