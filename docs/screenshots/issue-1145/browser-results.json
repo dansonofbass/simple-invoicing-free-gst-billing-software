@@ -1,0 +1,16 @@
+{
+  "results": [
+    "after-new-quotation 390x844: passed; no horizontal overflow",
+    "after-new-proforma 390x844: passed; no horizontal overflow",
+    "after-edit-quotation 390x844: passed; no horizontal overflow",
+    "after-normal-invoice 390x844: passed; no horizontal overflow",
+    "after-new-quotation 1440x900: passed; no horizontal overflow",
+    "after-new-proforma 1440x900: passed; no horizontal overflow",
+    "after-edit-quotation 1440x900: passed; no horizontal overflow",
+    "after-normal-invoice 1440x900: passed; no horizontal overflow",
+    "after-first-bill-change 390x844: passed; no horizontal overflow",
+    "after-first-bill-change 1440x900: passed; no horizontal overflow"
+  ],
+  "pageErrors": [],
+  "note": "Real local Vite app, FastAPI, PostgreSQL and seed_demo.py data; native selects unmodified."
+}
