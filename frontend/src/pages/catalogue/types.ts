@@ -1,3 +1,5 @@
+import { needsStockAttention } from '../../utils/stockAttention';
+
 /**
  * The single row shape behind the Catalogue page.
  *
@@ -78,18 +80,24 @@ export type CatalogueFilters = {
 };
 
 /**
- * Stock is below the level at which it should be reordered.
- *
- * A reorder level of 0 means "not tracked for reordering" — without this guard
- * every zero-stock product with no threshold set would flag as low.
+ * Stock needs refilling: tracked product at or below zero, or at or below a
+ * positive reorder level. Mirrors the backend `low_stock` filter.
  */
 export function isLowStock(row: CatalogueRow): boolean {
-  return row.reorder_level > 0 && row.current_stock <= row.reorder_level;
+  return row.maintain_inventory && needsStockAttention(row.current_stock, row.reorder_level);
 }
 
 /** Quantities render as integers unless the product opts into fractions. */
 export function formatQuantity(value: number, allowDecimal: boolean): string {
   return allowDecimal ? String(Number(value.toFixed(3))) : String(Math.round(value));
+}
+
+/** Which input the row editor puts the caret in when it opens. */
+export type RowEditField = 'name' | 'selling_price';
+
+/** Esc leaves the row editor, except while its save is in flight. */
+export function cancelsRowEdit(key: string, saving: boolean): boolean {
+  return key === 'Escape' && !saving;
 }
 
 /** The subset of a row that quick row-edit exposes as fields. */

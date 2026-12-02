@@ -7,8 +7,12 @@ import {
   inPageOrder,
   priceProblem,
   quantityProblem,
+  offersAllowDecimals,
+  wholeQuantityAdminNote,
   type ComposerProblem,
+  type ProblemProduct,
 } from './composerProblems';
+import { computeLineTotal } from '../../utils/invoiceTotals';
 
 describe('composerSubmitReason', () => {
   it('is empty when nothing stops the save', () => {
@@ -66,6 +70,8 @@ describe('line field rules', () => {
     expect(quantityProblem('0', false)).toBe('quantity-min');
     expect(quantityProblem('-2', false)).toBe('quantity-min');
     expect(quantityProblem('1.5', false)).toBe('quantity-whole');
+    expect(quantityProblem('0.5', false)).toBe('quantity-whole');
+    expect(quantityProblem('0.001', false)).toBe('quantity-whole');
     expect(quantityProblem('3', false)).toBeNull();
     expect(quantityProblem('0.5', true)).toBeNull();
     expect(quantityProblem('0', true)).toBe('quantity-positive');
@@ -98,6 +104,55 @@ describe('line field rules', () => {
     expect(discountProblem('-1', 'net')).toBe('discount-min');
     expect(discountProblem('120', 'percentage')).toBe('discount-max');
     expect(discountProblem('120', 'net')).toBeNull();
+  });
+
+  describe('a flat line discount against the line amount (#1277)', () => {
+    it('refuses a flat amount over the line, and allows equal and just under', () => {
+      expect(discountProblem('200', 'net', 150)).toBe('discount-line');
+      expect(discountProblem('150.01', 'net', 150)).toBe('discount-line');
+      expect(discountProblem('150', 'net', 150)).toBeNull();
+      expect(discountProblem('149.99', 'net', 150)).toBeNull();
+      expect(discountProblem('100', 'net', 80)).toBe('discount-line');
+    });
+
+    it('compares in paise, with the amount before GST of a tax-inclusive line', () => {
+      // Price 150 incl. 5% GST: the line before GST is 142.86.
+      const before = computeLineTotal({ unitPrice: 150, quantity: 1, gstRate: 5, taxInclusive: true }).taxableAmount;
+      expect(before).toBe(142.86);
+      expect(discountProblem('145', 'net', before)).toBe('discount-line');
+      expect(discountProblem('142.87', 'net', before)).toBe('discount-line');
+      expect(discountProblem('142.86', 'net', before)).toBeNull();
+      // Binary floats: 0.1 + 0.2 is a hair over 0.3, but the same paise.
+      expect(discountProblem('0.3', 'net', 0.1 + 0.2)).toBeNull();
+    });
+
+    it('leaves a percentage, an unknown line amount and a blank value to the other rules', () => {
+      expect(discountProblem('50', 'percentage', 10)).toBeNull();
+      expect(discountProblem('150', 'percentage', 150)).toBe('discount-max');
+      expect(discountProblem('200', 'net', null)).toBeNull();
+      expect(discountProblem('', 'net', 0)).toBeNull();
+      expect(discountProblem('-1', 'net', 150)).toBe('discount-min');
+    });
+
+    it('words the message and the strip, with and without a count', () => {
+      expect(fieldProblemMessage('discount-line', '', undefined, '₹150.00')).toBe("Discount can't be more than the line amount (₹150.00)");
+      const one: ComposerProblem[] = [{ kind: 'discount-line', line: 1, lineAmount: '₹150.00' }];
+      expect(composerSubmitReason(one)).toBe("Discount can't be more than the line amount (₹150.00) for line 1.");
+      const more: ComposerProblem[] = [...one, { kind: 'price-min', line: 2 }, { kind: 'discount-max', line: 2 }];
+      expect(composerSubmitReason(more)).toBe("Discount can't be more than the line amount (₹150.00) for line 1, and 2 more to fix.");
+    });
+
+    it('puts the discount after the quantity of the same line, and the quantity of line 1 first', () => {
+      const problems: ComposerProblem[] = [
+        { kind: 'discount-line', line: 2, lineAmount: '₹80.00' },
+        { kind: 'discount-line', line: 1, lineAmount: '₹150.00' },
+        { kind: 'quantity-min', line: 1 },
+      ];
+      expect(inPageOrder(problems).map((problem) => `${problem.kind}:${problem.line}`))
+        .toEqual(['quantity-min:1', 'discount-line:1', 'discount-line:2']);
+      expect(composerSubmitReason([problems[0], problems[2]]))
+        .toBe('Enter a quantity of 1 or more for line 1, and 1 more to fix.');
+    });
   });
 
   it('words the message under each field', () => {
@@ -140,5 +195,71 @@ describe('the bill discount in the totals block (#1154)', () => {
     expect(inPageOrder(problems).map((problem) => problem.kind)).toEqual(['customer', 'price-min', 'bill-discount-max']);
     expect(composerSubmitReason([{ kind: 'bill-discount-max' }, { kind: 'serial', line: 2 }]))
       .toMatch(/^Line 2 has no serial number yet.*, and 1 more to fix\.$/);
+  });
+});
+
+describe('the whole-number message names the product and the way out (#1243)', () => {
+  const rice: ProblemProduct = { name: 'Basmati Rice 5kg bag', unit: 'Pieces', trackSerials: false, canEdit: true };
+
+  it('says why, with the product name and unit', () => {
+    expect(fieldProblemMessage('quantity-whole', '', rice)).toBe('Basmati Rice 5kg bag is sold in whole Pieces.');
+    expect(fieldProblemMessage('quantity-whole', '', { ...rice, name: 'Cloth', unit: 'Metres' })).toBe('Cloth is sold in whole Metres.');
+  });
+
+  it('keeps the short wording when no product is known', () => {
+    expect(fieldProblemMessage('quantity-whole')).toBe('Use a whole number');
+  });
+
+  it('offers the button only to someone who can change products, on a product that can take decimals', () => {
+    expect(offersAllowDecimals(rice)).toBe(true);
+    expect(wholeQuantityAdminNote(rice)).toBeNull();
+  });
+
+  it('a serial-tracked product says so, with no button and no admin note', () => {
+    const phone = { ...rice, name: 'Phone X', unit: 'Pieces', trackSerials: true };
+    expect(fieldProblemMessage('quantity-whole', '', phone)).toBe('Phone X is counted in whole Pieces because it tracks serial numbers.');
+    expect(offersAllowDecimals(phone)).toBe(false);
+    expect(wholeQuantityAdminNote(phone)).toBeNull();
+  });
+
+  it('without rights: no button, and the admin is named', () => {
+    const staff = { ...rice, canEdit: false };
+    expect(fieldProblemMessage('quantity-whole', '', staff)).toBe('Basmati Rice 5kg bag is sold in whole Pieces.');
+    expect(offersAllowDecimals(staff)).toBe(false);
+    expect(wholeQuantityAdminNote(staff)).toBe('Ask your admin to allow decimals for this product.');
+  });
+
+  it('words the bar by Create invoice', () => {
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1, product: rice }]))
+      .toBe('Line 1: Basmati Rice 5kg bag is sold in whole Pieces. Use a whole number or allow decimals.');
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 2, product: rice }, { kind: 'price-min', line: 2 }]))
+      .toBe('Line 2: Basmati Rice 5kg bag is sold in whole Pieces. Use a whole number or allow decimals. 1 more to fix.');
+  });
+
+  it('words the bar for serial-tracked and no-rights lines without promising a fix they cannot use', () => {
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1, product: { ...rice, trackSerials: true } }]))
+      .toBe('Line 1: Basmati Rice 5kg bag is counted in whole Pieces because it tracks serial numbers.');
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1, product: { ...rice, canEdit: false } }]))
+      .toBe('Line 1: Basmati Rice 5kg bag is sold in whole Pieces. Use a whole number or ask your admin to allow decimals.');
+  });
+
+  it('gives the count its own sentence after a two-sentence lead, and keeps ", and" after one sentence (#1257)', () => {
+    const more = { kind: 'price-min' as const, line: 1 };
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1, product: { ...rice, canEdit: false } }, more]))
+      .toBe('Line 1: Basmati Rice 5kg bag is sold in whole Pieces. Use a whole number or ask your admin to allow decimals. 1 more to fix.');
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1, product: { ...rice, trackSerials: true } }, more]))
+      .toBe('Line 1: Basmati Rice 5kg bag is counted in whole Pieces because it tracks serial numbers, and 1 more to fix.');
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1 }, more]))
+      .toBe('Use a whole number for line 1, and 1 more to fix.');
+  });
+
+  it('half a kilo on a whole-number product gets the whole-number message, not "1 or more" (#1257)', () => {
+    expect(quantityProblem('0.5', false)).toBe('quantity-whole');
+    expect(composerSubmitReason([{ kind: quantityProblem('0.5', false)!, line: 1, product: rice }]))
+      .toBe('Line 1: Basmati Rice 5kg bag is sold in whole Pieces. Use a whole number or allow decimals.');
+  });
+
+  it('falls back to the old bar sentence with no product', () => {
+    expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1 }])).toBe('Use a whole number for line 1.');
   });
 });
