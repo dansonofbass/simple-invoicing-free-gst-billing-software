@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoiceToastMessage } from '../../utils/invoiceToast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { shouldResetQuotationEntry } from '../../utils/quotationNavigation';
 import { Boxes, Lock, Plus, Trash2 } from 'lucide-react';
 import api, { getApiErrorCode, getApiErrorMessage } from '../../api/client';
 import type { CompanyAccount, CompanyProfile, DiscountMode, Invoice, InvoiceCreate, Ledger, LedgerAddress, Payment, PaymentCreate, Product, DeliveryChallanConversionDraft, Quotation, QuotationConversionDraft, QuotationFields } from '../../types/api';
@@ -149,6 +150,15 @@ export default function InvoicesPage() {
   /* First run (#1134): read once at mount, because ?new= is removed from the URL once applied. */
   const [urlPicksDocument] = useState(() => hasComposerDocumentParam(searchParams));
   const [openedAsQuote, setOpenedAsQuote] = useState(() => opensQuotationComposer(searchParams));
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const previousLocationKey = useRef(location.key);
+  useEffect(() => {
+    if (shouldResetQuotationEntry(previousLocationKey.current, location.key, navigationType, searchParams)) {
+      setOpenedAsQuote(false);
+    }
+    previousLocationKey.current = location.key;
+  }, [location.key, navigationType, searchParams]);
   const [billTypeChanged, setBillTypeChanged] = useState(false);
   const companyHasInvoice = useCompanyHasInvoice();
   const selectedLedgerId = useInvoiceComposerStore((state) => state.selectedLedgerId);
