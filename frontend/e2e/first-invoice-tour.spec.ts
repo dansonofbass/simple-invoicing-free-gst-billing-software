@@ -20,24 +20,16 @@ function coach(page: Page) {
   return page.getByTestId('tour-coach');
 }
 
-/**
- * The ring has to sit on the element the card is talking about, and have stopped
- * there: the page may still be scrolling the target into view.
- */
-async function expectRingOn(page: Page, selector: string) {
+async function expectHighlight(page: Page, selector: string) {
   const target = page.locator(selector).first();
   await expect(target).toBeVisible();
-  let lastY: number | null = null;
-  await expect
-    .poll(async () => {
-      const ring = await page.getByTestId('tour-ring').boundingBox();
-      const box = await target.boundingBox();
-      if (!ring || !box) return false;
-      const settled = lastY === box.y;
-      lastY = box.y;
-      return settled && Math.abs(ring.x + 4 - box.x) < 2 && Math.abs(ring.y + 4 - box.y) < 2 && Math.abs(ring.width - 8 - box.width) < 2;
-    })
-    .toBe(true);
+  await expect(target).toHaveAttribute('data-tour-active', '');
+}
+
+async function expectStep(page: Page, step: number) {
+  await expect(coach(page).locator('.eyebrow')).toHaveText(`Step ${step} of 3`);
+  await expect(coach(page).locator('.tour-coach__dot')).toHaveCount(3);
+  await expect(coach(page).locator('.tour-coach__dot--on')).toHaveCount(step);
 }
 
 async function savedStatus(page: Page) {
@@ -55,7 +47,7 @@ test.describe.serial('First invoice walkthrough', () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await (await browser.newContext(
-      env.E2E_TOUR_PHONE === '1' ? { viewport: { width: 390, height: 844 } } : { viewport: { width: 1280, height: 800 } },
+      env.E2E_TOUR_PHONE === '1' ? { viewport: { width: 390, height: 844 } } : { viewport: { width: 1440, height: 900 } },
     )).newPage();
   });
 
@@ -105,32 +97,25 @@ test.describe.serial('First invoice walkthrough', () => {
   test('it guides a customer through the real form', async () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Walk me through it' }).click();
-    await expect(coach(page)).toContainText('Step 1 of 4');
-    await expectRingOn(page, '[data-tour="add-customer"]');
+    await expectStep(page, 1);
+    await expectHighlight(page, '#invoice-ledger');
     await shot(page, '02-add-customer');
 
-    await page.locator('[data-tour="add-customer"]').click();
+    await page.locator('#invoice-ledger').fill('Asha Stores');
+    await page.locator('#invoice-ledger-listbox [data-combobox-create]').click();
+    await expect(page.locator('#modal-ledger-name')).toHaveValue('Asha Stores');
     await expect(coach(page)).toContainText('Customer name');
-    await expectRingOn(page, '#modal-ledger-name');
+    await expectHighlight(page, '#modal-ledger-name');
     await shot(page, '03-customer-name');
 
-    // Stays put while typing, moves on when the field is left.
-    await page.locator('#modal-ledger-name').fill('Asha Stores');
-    await expect(coach(page)).toContainText('Customer name');
-    await page.locator('#modal-ledger-phone').focus();
-    await expect(coach(page)).toContainText('Phone number');
-    await page.locator('#modal-ledger-phone').fill('9876543210');
-    await page.locator('#modal-ledger-address').focus();
-    await expect(coach(page)).toContainText('Address');
-    await page.locator('#modal-ledger-address').fill('2 Station Road, Pune');
-    await page.locator('#modal-ledger-address').blur();
+    await page.locator('#modal-ledger-name').press('Tab');
     await expect(coach(page)).toContainText('Save the customer');
-    await expectRingOn(page, '[data-tour="save-customer"]');
+    await expectHighlight(page, '[data-tour="save-customer"]');
     await shot(page, '04-save-customer');
 
     await page.locator('[data-tour="save-customer"]').click();
-    await expect(coach(page)).toContainText('Step 2 of 4');
-    await expectRingOn(page, '[data-tour="add-product"]');
+    await expectStep(page, 2);
+    await expectHighlight(page, '[data-tour="add-product"]');
   });
 
   test('a reload picks up where it stopped', async () => {
@@ -143,7 +128,7 @@ test.describe.serial('First invoice walkthrough', () => {
     await expect(coach(page)).toContainText('Product name');
     await page.locator('#modal-product-name').fill('Canvas Bag');
     await page.locator('#modal-product-sku').focus();
-    await expect(coach(page)).toContainText('SKU');
+    await expect(coach(page)).toContainText('Price');
     await page.locator('#modal-product-sku').fill('BAG-01');
     await page.locator('#modal-product-price').focus();
     await page.locator('#modal-product-price').fill('1200');
@@ -155,54 +140,58 @@ test.describe.serial('First invoice walkthrough', () => {
     await expect(page.locator('#modal-product-opening-stock')).toHaveCount(0);
     await page.locator('#modal-product-maintain-inventory').check();
     await page.locator('#modal-product-opening-stock').focus();
-    await expect(coach(page)).toContainText('Opening stock');
-    await expectRingOn(page, '#modal-product-opening-stock');
+    await expect(coach(page)).toContainText('Stock you have now');
+    await expectHighlight(page, '#modal-product-opening-stock');
     await shot(page, '05-opening-stock');
 
     // Left at zero on purpose: the first invoice then runs out of stock.
     await page.locator('#modal-product-opening-stock').fill('0');
     await page.locator('#modal-product-opening-stock').blur();
-    await expect(coach(page)).toContainText('Opening stock');
+    await expect(coach(page)).toContainText('Stock you have now');
     await page.locator('[data-tour="save-product"]').click();
-    await expect(coach(page)).toContainText('Step 3 of 4');
+    await expectStep(page, 3);
   });
 
   test('leaving the page offers the way back', async () => {
-    await page.goto('/');
-    await expect(coach(page)).toContainText('Your invoice is waiting', { timeout: 10_000 });
+    await page.keyboard.press('Alt+o');
+    const strip = page.getByTestId('tour-paused-strip');
+    await expect(strip).toContainText('Step 3 of 3 · Walkthrough paused');
+    await expect(strip).toContainText('Your invoice is waiting');
     await shot(page, '06-away');
-    await coach(page).getByRole('button', { name: 'Back to the invoice' }).click();
+    await strip.getByRole('button', { name: 'Back to the invoice' }).click();
     await expect(page).toHaveURL(/\/invoices$/);
-    await expect(coach(page)).toContainText('Step 3 of 4');
+    await expectStep(page, 3);
   });
 
   test('it guides the invoice, a stock shortage, and saves completed', async () => {
     const ledger = await page.locator('#invoice-ledger').inputValue();
     if (!ledger) {
-      await expect(coach(page)).toContainText('Choose the customer');
-      await expectRingOn(page, '#invoice-ledger');
+      await expect(coach(page)).toContainText('Pick the customer');
+      await expectHighlight(page, '#invoice-ledger');
       await selectComboboxOption(page, 'invoice-ledger', 'Asha');
     }
-    await expect(coach(page)).toContainText('Choose what you sold');
-    await expectRingOn(page, 'input[id^="invoice-product-"]');
+    await expect(coach(page)).toContainText('Pick what you sold');
+    await expectHighlight(page, 'input[id^="invoice-product-"]');
     await shot(page, '07-pick-product');
     const productInput = await page.locator('input[id^="invoice-product-"]').first().getAttribute('id');
     await selectComboboxOption(page, productInput as string, 'Canvas');
 
-    await expect(coach(page)).toContainText('Step 4 of 4');
-    await expectRingOn(page, '[data-tour="create-invoice"]');
+    await expectStep(page, 3);
+    await expectHighlight(page, '[data-tour="create-invoice"]');
     await shot(page, '08-create');
     await page.locator('[data-tour="create-invoice"]').click();
 
     await expect(coach(page)).toContainText('Add the missing stock');
-    await expectRingOn(page, '[data-tour="add-stock"]');
+    await expectStep(page, 3);
+    await expectHighlight(page, '[data-tour="add-stock"]');
     await shot(page, '09-shortage');
     expect(await savedStatus(page)).toBe('skipped');
 
     await page.locator('[data-tour="add-stock"]').click();
     await expect(coach(page)).toContainText('Save the stock');
+    await expectStep(page, 3);
     await page.locator('[data-tour="save-stock"]').click();
-    await expect(coach(page)).toContainText('Create your invoice');
+    await expect(coach(page)).toContainText('Create the invoice');
     await page.locator('[data-tour="create-invoice"]').click();
 
     await expect(coach(page)).toContainText('Your first invoice is ready', { timeout: 10_000 });

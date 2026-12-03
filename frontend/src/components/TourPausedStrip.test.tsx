@@ -41,7 +41,7 @@ describe('TourPausedStrip', () => {
     expect(html).toContain('tour-coach tour-coach--strip');
     expect(html).toContain('aria-label="First invoice walkthrough"');
     expect(html).not.toContain('aria-live');
-    expect(html).toContain('Step 3 of 4 · Walkthrough paused');
+    expect(html).toContain('Step 3 of 3 · Walkthrough paused');
     expect(html).toContain('Your invoice is waiting');
     expect(html).toContain('You left the invoice page. Carry on whenever you&#x27;re ready.');
     expect(html).toContain('>Back to the invoice</button>');

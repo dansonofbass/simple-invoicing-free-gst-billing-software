@@ -36,7 +36,7 @@ export type Guide = {
   action?: GuideTarget;
 };
 
-export const TOUR_STEPS = 4;
+export const TOUR_STEPS = 3;
 export const INVOICE_PATH = '/invoices';
 
 const tour = (name: string) => `[data-tour="${name}"]`;
@@ -158,7 +158,7 @@ const PICK_PRODUCT: Guide = {
 
 const STOCK_SHORTAGE: Guide = {
   id: 'stock-shortage',
-  step: 4,
+  step: 3,
   title: 'Add the missing stock',
   body: 'There is not enough of this item in stock for this bill.',
   action: {
@@ -170,7 +170,7 @@ const STOCK_SHORTAGE: Guide = {
 
 const STOCK_FORM: Guide = {
   id: 'stock-form',
-  step: 4,
+  step: 3,
   title: 'Save the stock',
   body: 'Check the quantity, then save.',
   action: {
@@ -182,7 +182,7 @@ const STOCK_FORM: Guide = {
 
 const CREATE: Guide = {
   id: 'create',
-  step: 4,
+  step: 3,
   title: 'Create the invoice',
   body: 'Check the details, then create the invoice.',
   action: {

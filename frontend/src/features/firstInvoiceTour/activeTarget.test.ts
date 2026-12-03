@@ -76,7 +76,7 @@ describe('walkthrough card buttons', () => {
 
   test('a card whose target sits in the fixed Create invoice bar goes to the top, also above the bar offset', async () => {
     const { CoachCard } = await import('../../components/FirstInvoiceTourCoach');
-    const html = renderToStaticMarkup(createElement(CoachCard, { step: 4, title: 't', body: 'b', placeOnTop: true }));
+    const html = renderToStaticMarkup(createElement(CoachCard, { step: 3, title: 't', body: 'b', placeOnTop: true }));
     expect(html).toContain('tour-coach tour-coach--top');
     expect(css).toMatch(/:root:not\(:has\(\[aria-modal='true'\]\)\) \.tour-coach--top,\s*\.tour-coach--top\s*\{[^}]*top:\s*12px;[^}]*bottom:\s*auto/);
   });

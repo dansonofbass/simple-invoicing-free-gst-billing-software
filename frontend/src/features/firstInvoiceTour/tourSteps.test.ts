@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { composerNextStep, forPointer, guideFor, mayNeedFirstInvoiceHelp, pickTarget, showComposerNextStep, tourOffer, type ComposerFacts, type FieldState, type Guide } from './tourSteps';
+import { TOUR_STEPS, composerNextStep, forPointer, guideFor, mayNeedFirstInvoiceHelp, pickTarget, showComposerNextStep, tourOffer, type ComposerFacts, type FieldState, type Guide } from './tourSteps';
 
 const EMPTY: ComposerFacts = {
   ledgerCount: 0,
@@ -83,6 +83,22 @@ describe('the steps', () => {
     ];
     return ids.map((facts) => guideFor(facts));
   };
+
+  test('groups the guides into three visible steps', () => {
+    expect(TOUR_STEPS).toBe(3);
+    expect(Object.fromEntries(all().map(({ id, step }) => [id, step]))).toEqual({
+      customer: 1,
+      'customer-form': 1,
+      product: 2,
+      'product-form': 2,
+      voucher: 3,
+      'pick-customer': 3,
+      'pick-product': 3,
+      create: 3,
+      'stock-shortage': 3,
+      'stock-form': 3,
+    });
+  });
 
   test('customer: Name, then Save', () => {
     const guide = guideFor({ ...EMPTY, ledgerFormOpen: true });
