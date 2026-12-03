@@ -182,13 +182,6 @@ export default function InvoicesPage() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const previousLocationKey = useRef(location.key);
-  useEffect(() => {
-    if (shouldResetQuotationEntry(previousLocationKey.current, location.key, navigationType, searchParams, location.state)) {
-      setOpenedAsQuote(false);
-      setVoucherType('sales');
-    }
-    previousLocationKey.current = location.key;
-  }, [location.key, location.state, navigationType, searchParams]);
   const [billTypeChanged, setBillTypeChanged] = useState(false);
   const companyHasInvoice = useCompanyHasInvoice();
   const selectedLedgerId = useInvoiceComposerStore((state) => state.selectedLedgerId);
@@ -1947,6 +1940,17 @@ export default function InvoicesPage() {
   const [customerListOpen, setCustomerListOpen] = useState(false);
 
   const composerLocked = conversion !== null || challanConversion !== null || editingQuotation !== null || editingInvoiceId !== null;
+  useEffect(() => {
+    const reset = shouldResetQuotationEntry(
+      previousLocationKey.current, location.key, navigationType, searchParams,
+      openedAsQuote, composerLocked, location.state,
+    );
+    previousLocationKey.current = location.key;
+    if (!reset) return;
+    setOpenedAsQuote(false);
+    setVoucherType('sales');
+  }, [location.key, location.state, navigationType, searchParams, openedAsQuote, composerLocked]);
+
   const billTypeRow = showBillTypeRow({
     urlPicksDocument,
     voucherType,

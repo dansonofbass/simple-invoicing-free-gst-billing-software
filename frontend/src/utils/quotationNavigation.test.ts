@@ -10,9 +10,25 @@ it.each([
   ['old', 'new', 'PUSH', 'new=proforma', false],
   ['old', 'new', 'PUSH', 'edit_quotation=42', false],
 ] as const)('navigation %s → %s %s ?%s resets restriction: %s', (previous, current, action, query, expected) => {
-  expect(shouldResetQuotationEntry(previous, current, action, new URLSearchParams(query))).toBe(expected);
+  expect(shouldResetQuotationEntry(previous, current, action, new URLSearchParams(query), true, false)).toBe(expected);
 });
 
 it.each(['quotation', 'proforma'])('preserves marked %s cleanup', () => {
-  expect(shouldResetQuotationEntry('old', 'new', 'REPLACE', new URLSearchParams(), { keepQuoteEntry: true })).toBe(false);
+  expect(shouldResetQuotationEntry('old', 'new', 'REPLACE', new URLSearchParams(), true, false, { keepQuoteEntry: true })).toBe(false);
+});
+
+it.each([
+  ['saved quotation sidebar', true, true, ''],
+  ['saved purchase sidebar', false, true, ''],
+  ['purchase draft sidebar', false, false, ''],
+  ['duplicate purchase loading', false, false, 'duplicate=42'],
+  ['duplicate purchase URL cleanup', false, false, ''],
+  ['purchase edit URL cleanup', false, false, ''],
+] as const)('preserves %s', (_case, openedAsQuote, locked, query) => {
+  expect(shouldResetQuotationEntry('old', 'new', 'REPLACE', new URLSearchParams(query), openedAsQuote, locked)).toBe(false);
+});
+it('does not replay a locked navigation after editing ends', () => {
+  const params = new URLSearchParams();
+  expect(shouldResetQuotationEntry('old', 'new', 'REPLACE', params, true, true)).toBe(false);
+  expect(shouldResetQuotationEntry('new', 'new', 'REPLACE', params, true, false)).toBe(false);
 });
