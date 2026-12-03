@@ -17,6 +17,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(selector.locator('option')).toHaveCount(6);
       await expect(selector).toHaveValue('sales');
       await expect(page.getByRole('heading', { name: 'Invoice composer', exact: true })).toBeVisible();
+      if (viewport.width < 768) {
+        await expect(page.locator('.sidebar')).not.toHaveClass(/sidebar--open/);
+        await expect(page.locator('.sidebar')).not.toBeInViewport();
+      }
       await page.screenshot({ path: `test-results/quotation-sidebar-${type}-${viewport.width}.png` });
     }
   });
