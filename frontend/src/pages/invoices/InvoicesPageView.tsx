@@ -1746,6 +1746,9 @@ export default function InvoicesPage() {
       return;
     }
 
+    // A history POP can reuse a composer opened as a quotation. The saved
+    // invoice owns its type and must never inherit the offer-only selector.
+    setOpenedAsQuote(false);
     setError('');
     setSuccess('');
     setEditingInvoiceId(invoice.id);
@@ -1820,6 +1823,7 @@ export default function InvoicesPage() {
       return false;
     }
 
+    setOpenedAsQuote(false);
     setError('');
     // A bill made from a series says so in its own notice that stays (#1225), not a toast.
     setSuccess(announce ? 'Invoice data loaded. Review and click Create Invoice to save.' : '');

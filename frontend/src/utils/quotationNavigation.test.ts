@@ -19,6 +19,8 @@ it.each(['quotation', 'proforma'])('preserves marked %s cleanup', () => {
 
 it.each([
   ['saved quotation sidebar', true, true, ''],
+  ['saved proforma sidebar', true, true, ''],
+  ['saved sales edit on POP', false, true, 'edit=42'],
   ['saved purchase sidebar', false, true, ''],
   ['purchase draft sidebar', false, false, ''],
   ['duplicate purchase loading', false, false, 'duplicate=42'],
@@ -26,6 +28,20 @@ it.each([
   ['purchase edit URL cleanup', false, false, ''],
 ] as const)('preserves %s', (_case, openedAsQuote, locked, query) => {
   expect(shouldResetQuotationEntry('old', 'new', 'REPLACE', new URLSearchParams(query), openedAsQuote, locked)).toBe(false);
+});
+
+it.each(['PUSH', 'REPLACE', 'POP'])('keeps marked URL cleanup and locked edits on %s', (action) => {
+  const params = new URLSearchParams();
+  expect(shouldResetQuotationEntry('before', 'cleanup', action, params, true, false, { keepQuoteEntry: true })).toBe(false);
+  expect(shouldResetQuotationEntry('cleanup', 'sidebar', action, params, true, true)).toBe(false);
+});
+
+it('resets an unsaved offer once, without replaying it after type initialization', () => {
+  const params = new URLSearchParams();
+  expect(shouldResetQuotationEntry('entry', 'cleanup', 'REPLACE', params, true, false, { keepQuoteEntry: true })).toBe(false);
+  expect(shouldResetQuotationEntry('cleanup', 'sidebar', 'REPLACE', params, true, false)).toBe(true);
+  expect(shouldResetQuotationEntry('sidebar', 'sidebar', 'REPLACE', params, false, false)).toBe(false);
+  expect(shouldResetQuotationEntry('sidebar', 'back', 'POP', params, false, false)).toBe(false);
 });
 it('does not replay a locked navigation after editing ends', () => {
   const params = new URLSearchParams();
