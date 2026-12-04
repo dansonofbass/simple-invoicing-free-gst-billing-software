@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addCustomerButtonLabel,
+  addItemButtonLabel,
+  ambiguousCustomerMessage,
+  unsavedCustomerMessage,
+  ambiguousItemMessage,
   billDiscountProblem,
   composerSubmitReason,
   discountProblem,
@@ -9,6 +14,8 @@ import {
   quantityProblem,
   offersAllowDecimals,
   wholeQuantityAdminNote,
+  unsavedItemMessage,
+  unsavedItemsSentence,
   type ComposerProblem,
   type ProblemProduct,
 } from './composerProblems';
@@ -20,7 +27,7 @@ describe('composerSubmitReason', () => {
   });
 
   it('states a single problem as a sentence', () => {
-    expect(composerSubmitReason([{ kind: 'product', line: 2 }])).toBe('Pick a product for line 2.');
+    expect(composerSubmitReason([{ kind: 'product', line: 2 }])).toBe('Pick an item for line 2.');
     expect(composerSubmitReason([{ kind: 'quantity-min', line: 1 }])).toBe('Enter a quantity of 1 or more for line 1.');
     expect(composerSubmitReason([{ kind: 'price-min', line: 1 }])).toBe("Price can't be less than 0 for line 1.");
     expect(composerSubmitReason([{ kind: 'customer' }])).toBe('Choose a customer.');
@@ -29,12 +36,12 @@ describe('composerSubmitReason', () => {
 
   it('counts the rest when there are more', () => {
     expect(composerSubmitReason([{ kind: 'product', line: 2 }, { kind: 'quantity-min', line: 3 }]))
-      .toBe('Pick a product for line 2, and 1 more to fix.');
+      .toBe('Pick an item for line 2, and 1 more to fix.');
     expect(composerSubmitReason([
       { kind: 'product', line: 2 },
       { kind: 'quantity-min', line: 3 },
       { kind: 'discount-max', line: 3 },
-    ])).toBe('Pick a product for line 2, and 2 more to fix.');
+    ])).toBe('Pick an item for line 2, and 2 more to fix.');
   });
 
   it('leads with the first problem in page order, whatever order they come in', () => {
@@ -156,7 +163,7 @@ describe('line field rules', () => {
   });
 
   it('words the message under each field', () => {
-    expect(fieldProblemMessage('product')).toBe('Pick a product from the list');
+    expect(fieldProblemMessage('product')).toBe('Pick an item, or type a new name');
     expect(fieldProblemMessage('quantity-missing')).toBe('Enter a quantity');
     expect(fieldProblemMessage('quantity-min')).toBe('Enter 1 or more');
     expect(fieldProblemMessage('quantity-whole')).toBe('Use a whole number');
@@ -261,5 +268,93 @@ describe('the whole-number message names the product and the way out (#1243)', (
 
   it('falls back to the old bar sentence with no product', () => {
     expect(composerSubmitReason([{ kind: 'quantity-whole', line: 1 }])).toBe('Use a whole number for line 1.');
+  });
+});
+
+describe('a name typed on a line and not picked (#1297)', () => {
+  it('words the line: empty box, not saved, several', () => {
+    expect(fieldProblemMessage('product')).toBe('Pick an item, or type a new name');
+    expect(unsavedItemMessage('Basmati Rice 5kg')).toBe('“Basmati Rice 5kg” isn\'t saved as an item yet.');
+    expect(addItemButtonLabel('Basmati Rice 5kg')).toBe('Add “Basmati Rice 5kg” as a new item');
+    expect(ambiguousItemMessage('Rice', 2)).toBe('Pick one: 2 items match “Rice”.');
+    expect(ambiguousItemMessage('Toor', 1)).toBe('1 item matches “Toor”. Pick it from the list.');
+  });
+
+  it('names the one unsaved line in the bar', () => {
+    expect(composerSubmitReason([{ kind: 'item-unsaved', line: 2, name: 'Basmati Rice 5kg' }]))
+      .toBe('“Basmati Rice 5kg” isn\'t saved yet.');
+    expect(composerSubmitReason([{ kind: 'item-unsaved', line: 2, name: 'Basmati Rice 5kg' }, { kind: 'quantity-min', line: 3 }]))
+      .toBe('“Basmati Rice 5kg” isn\'t saved yet, and 1 more to fix.');
+  });
+
+  it('names two or more unsaved lines in one sentence, like the missing serials', () => {
+    const three: ComposerProblem[] = [
+      { kind: 'item-unsaved', line: 4, name: 'Parle-G 800g' },
+      { kind: 'item-unsaved', line: 2, name: 'Tata Salt 1kg' },
+      { kind: 'item-unsaved', line: 3, name: 'Fortune Oil 1L' },
+    ];
+    expect(composerSubmitReason(three)).toBe('3 items aren\'t saved yet (lines 2, 3 and 4).');
+    expect(composerSubmitReason(three.slice(1))).toBe('2 items aren\'t saved yet (lines 2 and 3).');
+    expect(composerSubmitReason([...three, { kind: 'price-min', line: 3 }, { kind: 'discount-max', line: 5 }]))
+      .toBe('3 items aren\'t saved yet (lines 2, 3 and 4), and 2 more to fix.');
+    expect(unsavedItemsSentence([2, 3, 4])).toBe('3 items aren\'t saved yet (lines 2, 3 and 4).');
+  });
+
+  it('says "Pick one" in the bar when several items match first', () => {
+    expect(composerSubmitReason([{ kind: 'item-ambiguous', line: 2, name: 'Rice', count: 2 }]))
+      .toBe('Pick one: 2 items match “Rice”.');
+    expect(composerSubmitReason([{ kind: 'item-ambiguous', line: 2, name: 'Rice', count: 2 }, { kind: 'item-unsaved', line: 3, name: 'Tata Salt 1kg' }]))
+      .toBe('Pick one: 2 items match “Rice”, and 1 more to fix.');
+  });
+
+  it('says "Pick an item" for an empty box, and for a name still being checked', () => {
+    expect(composerSubmitReason([{ kind: 'product', line: 4 }])).toBe('Pick an item for line 4.');
+    expect(composerSubmitReason([{ kind: 'item-pending', line: 4 }])).toBe('Pick an item for line 4.');
+  });
+
+  it('cuts a long name to 40 characters in the bar too', () => {
+    expect(composerSubmitReason([{ kind: 'item-unsaved', line: 2, name: `${'A'.repeat(40)}BCD` }]))
+      .toBe(`“${'A'.repeat(40)}…” isn't saved yet.`);
+  });
+
+  it('keeps a line\'s item problem before its quantity and price', () => {
+    expect(inPageOrder([{ kind: 'price-min', line: 2 }, { kind: 'item-unsaved', line: 2, name: 'X' }]).map((problem) => problem.kind))
+      .toEqual(['item-unsaved', 'price-min']);
+  });
+});
+
+/* #1252: a name typed in the Customer (or Supplier) box and not picked. */
+describe('typed customer name', () => {
+  it('words the unsaved name, its button and the matches', () => {
+    expect(unsavedCustomerMessage('Sharma Ji')).toBe('“Sharma Ji” isn\'t saved yet.');
+    expect(addCustomerButtonLabel('Sharma Ji')).toBe('Add “Sharma Ji” as a new customer');
+    expect(addCustomerButtonLabel('Sharma Ji', 'supplier')).toBe('Add “Sharma Ji” as a new supplier');
+    expect(ambiguousCustomerMessage('Ramesh', 2)).toBe('Pick one: 2 customers match “Ramesh”.');
+    expect(ambiguousCustomerMessage('Ramesh', 3, 'supplier')).toBe('Pick one: 3 suppliers match “Ramesh”.');
+    expect(ambiguousCustomerMessage('Gupta', 1)).toBe('1 customer matches “Gupta”. Pick it from the list.');
+  });
+
+  it('cuts a long name to 40 characters and an ellipsis', () => {
+    const long = 'A'.repeat(45);
+    expect(unsavedCustomerMessage(long)).toBe(`“${'A'.repeat(40)}…” isn't saved yet.`);
+  });
+
+  it('says the same in the bar, short, with the count of the rest', () => {
+    expect(composerSubmitReason([{ kind: 'customer-unsaved', name: 'Sharma Ji' }])).toBe('“Sharma Ji” isn\'t saved yet.');
+    expect(composerSubmitReason([{ kind: 'customer-unsaved', name: 'Sharma Ji' }, { kind: 'product', line: 1 }]))
+      .toBe('“Sharma Ji” isn\'t saved yet, and 1 more to fix.');
+    expect(composerSubmitReason([{ kind: 'customer-ambiguous', name: 'Ramesh', count: 2 }, { kind: 'product', line: 1 }]))
+      .toBe('Pick one: 2 customers match “Ramesh”, and 1 more to fix.');
+    expect(composerSubmitReason([{ kind: 'customer-ambiguous', name: 'Ramesh', count: 2 }], 'supplier'))
+      .toBe('Pick one: 2 suppliers match “Ramesh”.');
+  });
+
+  it('keeps the bar of an empty box as it was', () => {
+    expect(composerSubmitReason([{ kind: 'customer' }])).toBe('Choose a customer.');
+  });
+
+  it('puts the customer first, before the lines', () => {
+    const order = inPageOrder([{ kind: 'price-min', line: 1 }, { kind: 'customer-unsaved', name: 'X' }, { kind: 'product', line: 1 }]);
+    expect(order.map((problem) => problem.kind)).toEqual(['customer-unsaved', 'product', 'price-min']);
   });
 });

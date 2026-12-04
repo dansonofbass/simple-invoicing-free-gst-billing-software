@@ -1,4 +1,5 @@
 import { missingSerialsMessage } from '../../utils/missingSerialsMessage';
+import { shortItemName } from '../../components/typedItemMatch';
 
 /**
  * Why the composer can't save, one entry per field (#1100). The same list
@@ -7,7 +8,17 @@ import { missingSerialsMessage } from '../../utils/missingSerialsMessage';
  */
 export type ComposerProblemKind =
   | 'customer'
+  /** A name typed in the Customer box that isn't a saved customer (#1252). */
+  | 'customer-unsaved'
+  /** A name typed in the Customer box that is part of several saved customers (#1252). */
+  | 'customer-ambiguous'
   | 'product'
+  /** A name typed on the line that isn't a saved item (#1297). */
+  | 'item-unsaved'
+  /** A name typed on the line that is part of several saved items (#1297). */
+  | 'item-ambiguous'
+  /** A name typed on the line that is still being typed or checked: nothing under the line (#1297). */
+  | 'item-pending'
   | 'quantity-missing'
   | 'quantity-min'
   | 'quantity-positive'
@@ -40,6 +51,10 @@ export type ComposerProblem = {
   lineAmount?: string;
   /** The line's product, for the kinds that name it ('quantity-whole', #1243). */
   product?: ProblemProduct;
+  /** The name typed on the line ('item-unsaved', 'item-ambiguous', #1297) or in the Customer box ('customer-unsaved', 'customer-ambiguous', #1252). */
+  name?: string;
+  /** How many saved items or customers the typed name is part of ('item-ambiguous', 'customer-ambiguous'). */
+  count?: number;
 };
 
 /** What the whole-number message says about the line's product (#1243). */
@@ -58,7 +73,12 @@ export type LineField = 'product' | 'quantity' | 'price' | 'discount';
 /** Order of a line's fields on the page. A line's serials come after them. */
 const FIELD_RANK: Record<ComposerProblemKind, number> = {
   customer: 0,
+  'customer-unsaved': 0,
+  'customer-ambiguous': 0,
   product: 1,
+  'item-unsaved': 1,
+  'item-ambiguous': 1,
+  'item-pending': 1,
   'quantity-missing': 2,
   'quantity-min': 2,
   'quantity-positive': 2,
@@ -151,7 +171,7 @@ export function checkProblem(field: LineField): ComposerProblemKind {
 export function fieldProblemMessage(kind: ComposerProblemKind, subtotal = '', product?: ProblemProduct, lineAmount = ''): string | null {
   if (kind === 'quantity-whole' && product) return wholeQuantityMessage(product);
   switch (kind) {
-    case 'product': return 'Pick a product from the list';
+    case 'product': return 'Pick an item, or type a new name';
     case 'quantity-missing': return 'Enter a quantity';
     case 'quantity-min': return 'Enter 1 or more';
     case 'quantity-positive': return 'Enter more than 0';
@@ -167,6 +187,54 @@ export function fieldProblemMessage(kind: ComposerProblemKind, subtotal = '', pr
     case 'bill-discount-subtotal': return `Discount can't be more than the subtotal (${subtotal})`;
     default: return null;
   }
+}
+
+/** Under the item box when the typed name isn't a saved item (#1297). Long names are cut to 40 characters. */
+export function unsavedItemMessage(name: string): string {
+  return `“${shortItemName(name)}” isn't saved as an item yet.`;
+}
+
+/** The message after the server lookup for a typed name failed: nothing is known about the name, so no add button is offered. */
+export function lookupFailedCustomerMessage(name: string): string {
+  return `Couldn't check “${shortItemName(name)}”. Check your internet, then pick the customer from the list.`;
+}
+
+/** The button after it, which opens the add-item sheet with the line's name and price. */
+export function addItemButtonLabel(name: string): string {
+  return `Add “${shortItemName(name)}” as a new item`;
+}
+
+/** Under the item box, and in the bar, when the typed name is part of several saved items. */
+export function ambiguousItemMessage(name: string, count: number): string {
+  if (count === 1) return `1 item matches “${shortItemName(name)}”. Pick it from the list.`;
+  return `Pick one: ${count} items match “${shortItemName(name)}”.`;
+}
+
+/**
+ * Under the Customer (or Supplier) box when the typed name isn't saved (#1252).
+ * Long names are cut to 40 characters.
+ */
+export function unsavedCustomerMessage(name: string): string {
+  return `“${shortItemName(name)}” isn't saved yet.`;
+}
+
+/** The button after it, which opens the add-customer sheet with the typed name. */
+export function addCustomerButtonLabel(name: string, noun = 'customer'): string {
+  return `Add “${shortItemName(name)}” as a new ${noun}`;
+}
+
+/** Under the box, and in the bar, when the typed name is part of several saved customers (`noun` is "customer" or "supplier"). One match is offered to pick, as an item is. */
+export function ambiguousCustomerMessage(name: string, count: number, noun = 'customer'): string {
+  if (count === 1) return `1 ${noun} matches “${shortItemName(name)}”. Pick it from the list.`;
+  return `Pick one: ${count} ${noun}s match “${shortItemName(name)}”.`;
+}
+
+/** The bar's sentence when several lines' names aren't saved yet, naming every line. */
+export function unsavedItemsSentence(lineNumbers: number[]): string {
+  const lines = lineNumbers.length === 1
+    ? `line ${lineNumbers[0]}`
+    : `lines ${lineNumbers.slice(0, -1).join(', ')} and ${lineNumbers[lineNumbers.length - 1]}`;
+  return `${lineNumbers.length} items aren't saved yet (${lines}).`;
 }
 
 /** Why a product takes whole numbers only (#1243). Serial-tracked products can never take decimals. */
@@ -196,7 +264,12 @@ function stripSentence(problem: ComposerProblem, noun: string): string {
   const line = problem.line ?? 1;
   switch (problem.kind) {
     case 'customer': return `Choose a ${noun}`;
-    case 'product': return `Pick a product for line ${line}`;
+    case 'customer-unsaved': return unsavedCustomerMessage(problem.name ?? '').replace(/\.$/, '');
+    case 'customer-ambiguous': return ambiguousCustomerMessage(problem.name ?? '', problem.count ?? 2, noun).replace(/\.$/, '');
+    case 'product': return `Pick an item for line ${line}`;
+    case 'item-pending': return `Pick an item for line ${line}`;
+    case 'item-unsaved': return `“${shortItemName(problem.name ?? '')}” isn't saved yet`;
+    case 'item-ambiguous': return ambiguousItemMessage(problem.name ?? '', problem.count ?? 2).replace(/\.$/, '');
     case 'quantity-missing': return `Enter a quantity for line ${line}`;
     case 'quantity-min': return `Enter a quantity of 1 or more for line ${line}`;
     case 'quantity-positive': return `Enter a quantity of more than 0 for line ${line}`;
@@ -219,7 +292,7 @@ function stripSentence(problem: ComposerProblem, noun: string): string {
 /** Customer first, then line by line, each line's fields left to right and its serials last, then the bill discount. */
 export function inPageOrder(problems: ComposerProblem[]): ComposerProblem[] {
   const lineOf = (problem: ComposerProblem) => {
-    if (problem.kind === 'customer') return 0;
+    if (problem.kind === 'customer' || problem.kind === 'customer-unsaved' || problem.kind === 'customer-ambiguous') return 0;
     if (isBillDiscount(problem.kind)) return Number.POSITIVE_INFINITY;
     return problem.line ?? 0;
   };
@@ -234,7 +307,8 @@ export function inPageOrder(problems: ComposerProblem[]): ComposerProblem[] {
  * The text of the strip beside the save button: the first problem in page
  * order, and how many more there are. Empty when there is nothing to fix.
  * Missing serials keep #1035's wording, and when they come first, one
- * sentence names every line that needs them.
+ * sentence names every line that needs them. Typed item names that aren't
+ * saved do the same when two or more lines have one (#1297).
  */
 export function composerSubmitReason(problems: ComposerProblem[], noun = 'customer'): string {
   if (problems.length === 0) return '';
@@ -246,6 +320,11 @@ export function composerSubmitReason(problems: ComposerProblem[], noun = 'custom
     const serialLines = ordered.filter((problem) => problem.kind === 'serial').map((problem) => problem.line ?? 1);
     sentence = missingSerialsMessage(serialLines).replace(/\.$/, '');
     covered = serialLines.length;
+  } else if (first.kind === 'item-unsaved' && ordered.filter((problem) => problem.kind === 'item-unsaved').length > 1) {
+    /* Like the serials: one sentence names every line whose typed name isn't saved (#1297). */
+    const unsavedLines = ordered.filter((problem) => problem.kind === 'item-unsaved').map((problem) => problem.line ?? 1);
+    sentence = unsavedItemsSentence(unsavedLines).replace(/\.$/, '');
+    covered = unsavedLines.length;
   } else {
     sentence = stripSentence(first, noun);
   }

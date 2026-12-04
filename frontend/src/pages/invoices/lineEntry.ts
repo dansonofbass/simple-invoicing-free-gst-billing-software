@@ -37,13 +37,15 @@ export function lineEnterAction(field: LineEnterField, index: number, lineCount:
 }
 
 /**
- * A line nobody has started: no item, price, discount, note or serial. The
- * quantity is left out, as a new line starts at 1.
+ * A line nobody has started: no item, price, discount, note or serial, and no
+ * item that was typed over (#1374). The quantity is left out, as a new line
+ * starts at 1.
  */
 export function lineIsBlank(
-  item: Pick<InvoiceFormItem, 'productId' | 'unit_price' | 'description' | 'discount_value' | 'serials'>,
+  item: Pick<InvoiceFormItem, 'productId' | 'unit_price' | 'description' | 'discount_value' | 'serials' | 'droppedPick'>,
 ): boolean {
   return !item.productId
+    && !item.droppedPick
     && item.unit_price.trim() === ''
     && item.description.trim() === ''
     && item.discount_value.trim() === ''
@@ -60,7 +62,29 @@ export function linesToSave<T extends Parameters<typeof lineIsBlank>[0]>(items: 
   return started.length > 0 ? started : [...items];
 }
 
-/** A blank line that the save will drop, so its item box is not required. */
-export function lineDroppedOnSave<T extends Parameters<typeof lineIsBlank>[0]>(item: T, items: readonly T[]): boolean {
-  return lineIsBlank(item) && items.some((other) => !lineIsBlank(other));
+/**
+ * A blank line that the save will drop, so its item box is not required.
+ * `started` counts more as a start than the line's fields: on the invoice, a
+ * name typed in the item box (#1297), so that line is never dropped unsaid.
+ */
+export function lineDroppedOnSave<T extends Parameters<typeof lineIsBlank>[0]>(
+  item: T,
+  items: readonly T[],
+  started: (line: T) => boolean = () => false,
+): boolean {
+  const blank = (line: T) => lineIsBlank(line) && !started(line);
+  return blank(item) && items.some((other) => !blank(other));
+}
+
+/**
+ * The composer holds a bill someone has started (#1313): a customer is picked,
+ * or a line has anything in it beyond what the composer filled in by itself
+ * (`autoFilled`), including a name typed in its item box.
+ */
+export function billHasUnsavedWork(
+  ledgerId: string,
+  items: readonly (Parameters<typeof lineIsBlank>[0] & Pick<InvoiceFormItem, 'autoFilled' | 'typedName'>)[],
+): boolean {
+  if (ledgerId) return true;
+  return items.some((item) => (!lineIsBlank(item) && !item.autoFilled) || (item.typedName ?? '').trim() !== '');
 }

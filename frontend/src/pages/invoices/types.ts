@@ -1,3 +1,5 @@
+import type { DroppedPick } from './typedItem';
+
 export type DiscountType = 'percentage' | 'net';
 
 export type InvoiceFormItem = {
@@ -17,6 +19,18 @@ export type InvoiceFormItem = {
    * a line the user actually picked is never overwritten.
    */
   autoFilled: boolean;
+  /**
+   * The text typed into the item box while no item is picked (#1297). Only
+   * on the page, never sent: it lets the line say the name isn't saved, and
+   * prefill the add-item sheet. Cleared when an item is picked.
+   */
+  typedName?: string;
+  /**
+   * The item this line held before its name was typed over (#1374), and its
+   * serials. Only on the page, never sent: the line counts as started, and
+   * the serials come back if the same item returns. Cleared when an item is picked.
+   */
+  droppedPick?: DroppedPick;
 };
 
 export type ProductFormState = {

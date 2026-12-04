@@ -32,7 +32,7 @@ export function BillTypeRow({ onChange }: { onChange: () => void }) {
 }
 
 /**
- * Today's Voucher type dropdown. After "Change" on a first run it takes focus
+ * The composer's Bill type dropdown (#1242: no longer "Voucher type"). After "Change" it takes focus
  * and says what the other types are (`afterChange`).
  */
 export function VoucherTypeSelect({
